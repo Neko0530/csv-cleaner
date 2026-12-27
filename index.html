@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV Cleaner — clean a CSV and get the Python / SQL code</title>
+<meta name="claude:search" content="A browser-based CSV cleaning tool. Drop in a CSV file and it trims whitespace, standardizes column names to snake_case, drops empty rows and columns, and removes duplicate rows, then lets you download or copy the cleaned CSV. It also generates the equivalent Python (pandas) and SQL code for the same cleaning. A data cleaning / ETL helper that runs entirely client-side with no network calls.">
+<style>
+  :root{
+    --bg:#0f1117; --panel:#171a22; --panel-2:#1e222c; --line:#2a2f3a;
+    --text:#e7e9ee; --muted:#9aa3b2; --accent:#3b82f6; --accent-2:#22c55e;
+    --danger:#ef4444; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.5}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
+  header h1{font-size:28px;margin:0 0 6px;font-weight:800;letter-spacing:-.02em}
+  header p{color:var(--muted);margin:0 0 24px;font-size:15px}
+  .privacy{display:inline-block;font-size:12px;color:var(--accent-2);
+    border:1px solid var(--accent-2);border-radius:999px;padding:3px 10px;margin-bottom:24px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:20px;margin-bottom:20px}
+  .drop{border:2px dashed var(--line);border-radius:var(--radius);padding:44px 20px;
+    text-align:center;cursor:pointer;transition:.15s;background:var(--panel)}
+  .drop.hover{border-color:var(--accent);background:var(--panel-2)}
+  .drop h3{margin:0 0 6px;font-size:18px}
+  .drop p{color:var(--muted);margin:0;font-size:14px}
+  .drop .big{font-size:40px;margin-bottom:8px}
+  input[type=file]{display:none}
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 24px}
+  .opt{display:flex;align-items:flex-start;gap:10px;font-size:14px}
+  .opt input{margin-top:3px}
+  .opt label{cursor:pointer}
+  .opt small{display:block;color:var(--muted);font-size:12px}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .tablename{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-top:14px}
+  .tablename input{background:var(--panel-2);border:1px solid var(--line);color:var(--text);
+    border-radius:8px;padding:6px 10px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  button{font-family:inherit;font-size:14px;border:none;border-radius:8px;padding:10px 16px;
+    cursor:pointer;font-weight:600}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:disabled{opacity:.4;cursor:not-allowed}
+  .btn-ghost{background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+  .stat{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .stat .num{font-size:24px;font-weight:800}
+  .stat .lbl{font-size:12px;color:var(--muted);margin-top:2px}
+  .stat.good .num{color:var(--accent-2)}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .tab{background:var(--panel-2);border:1px solid var(--line);color:var(--muted);
+    padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tableScroll{overflow:auto;max-height:360px;border:1px solid var(--line);border-radius:10px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;white-space:nowrap}
+  th{background:var(--panel-2);position:sticky;top:0;font-weight:700}
+  td.empty{color:var(--danger);font-style:italic}
+  pre{background:#0b0d12;border:1px solid var(--line);border-radius:10px;padding:16px;
+    overflow:auto;margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;
+    max-height:420px}
+  .codehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .hidden{display:none}
+  .muted{color:var(--muted);font-size:13px}
+  h2{font-size:17px;margin:0 0 14px}
+  .copied{color:var(--accent-2);font-size:12px;margin-left:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CSV Cleaner</h1>
+    <p>Drop in a CSV, get a cleaned CSV back — plus the Python and SQL code that does the same thing.</p>
+    <span class="privacy">🔒 100% local — no uploads, no accounts, no internet needed</span>
+  </header>
+
+  <!-- UPLOAD -->
+  <div class="card">
+    <div class="drop" id="drop">
+      <div class="big">📄⬆️</div>
+      <h3>Drop a CSV here, or click to choose</h3>
+      <p>The file is read locally in your browser.</p>
+    </div>
+    <input type="file" id="file" accept=".csv,text/csv">
+  </div>
+
+  <!-- OPTIONS -->
+  <div class="card">
+    <h2>Cleaning steps</h2>
+    <div class="opts">
+      <div class="opt"><input type="checkbox" id="o_names" checked>
+        <label for="o_names">Standardize column names<small>lowercase, snake_case</small></label></div>
+      <div class="opt"><input type="checkbox" id="o_trim" checked>
+        <label for="o_trim">Trim whitespace<small>remove leading/trailing spaces in cells</small></label></div>
+      <div class="opt"><input type="checkbox" id="o_emptyrows" checked>
+        <label for="o_emptyrows">Drop empty rows<small>rows where every cell is blank</small></label></div>
+      <div class="opt"><input type="checkbox" id="o_emptycols" checked>
+        <label for="o_emptycols">Drop empty columns<small>columns that are entirely blank</small></label></div>
+      <div class="opt"><input type="checkbox" id="o_dupes" checked>
+        <label for="o_dupes">Remove duplicate rows<small>keep the first occurrence</small></label></div>
+    </div>
+    <div class="tablename">
+      <span>SQL table name:</span>
+      <input type="text" id="tablename" value="raw_data" spellcheck="false">
+      <button class="btn-primary" id="clean" disabled>Clean CSV</button>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" class="hidden">
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="stats" id="stats"></div>
+      <div class="row" style="margin-top:16px">
+        <button class="btn-primary" id="download">⬇ Download cleaned CSV</button>
+        <button class="btn-ghost" id="copycsv">📋 Copy cleaned CSV<span class="copied hidden" id="copiedcsv">copied!</span></button>
+        <span class="muted" id="fname"></span>
+      </div>
+      <p class="muted" style="margin-top:8px">Tip: if the Download button does nothing in an embedded preview, use <b>Copy cleaned CSV</b>, or open this page in its own tab / host it (e.g. GitHub Pages) where downloads work.</p>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <div class="tab active" data-view="after">Cleaned preview</div>
+        <div class="tab" data-view="before">Original preview</div>
+      </div>
+      <div class="tableScroll"><div id="preview"></div></div>
+      <p class="muted" id="previewNote" style="margin-top:10px"></p>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <div class="tab active" data-code="py">🐍 Python (pandas)</div>
+        <div class="tab" data-code="sql">🗄️ SQL</div>
+      </div>
+      <div class="codehead">
+        <span class="muted" id="codeLabel">Equivalent pandas code</span>
+        <button class="btn-ghost" id="copy">Copy code<span class="copied hidden" id="copied">copied!</span></button>
+      </div>
+      <pre id="code"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let RAW = null;           // {fields:[], rows:[{}]}
+let CLEANED = null;
+let FILENAME = "data.csv";
+
+// ---------- upload handling ----------
+const drop = $("#drop"), fileInput = $("#file");
+drop.onclick = () => fileInput.click();
+["dragover","dragenter"].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault(); drop.classList.add("hover");}));
+["dragleave","drop"].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault(); drop.classList.remove("hover");}));
+drop.addEventListener("drop", ev => { if (ev.dataTransfer.files[0]) handleFile(ev.dataTransfer.files[0]); });
+fileInput.onchange = () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); };
+
+// Minimal, dependency-free CSV parser (handles quotes, commas and newlines
+// inside quoted fields, and "" escaping). No library, no network.
+function parseCSV(text){
+  const matrix = []; let row = [], field = "", i = 0, q = false;
+  while (i < text.length){
+    const c = text[i];
+    if (q){
+      if (c === '"'){ if (text[i+1] === '"'){ field += '"'; i += 2; continue; } q = false; i++; continue; }
+      field += c; i++; continue;
+    }
+    if (c === '"'){ q = true; i++; continue; }
+    if (c === ','){ row.push(field); field = ""; i++; continue; }
+    if (c === '\r'){ i++; continue; }
+    if (c === '\n'){ row.push(field); matrix.push(row); row = []; field = ""; i++; continue; }
+    field += c; i++;
+  }
+  if (field !== "" || row.length){ row.push(field); matrix.push(row); }
+  if (!matrix.length) return { fields: [], rows: [] };
+  const fields = matrix[0].map(h => h);
+  const rows = matrix.slice(1).map(r => {
+    const o = {}; fields.forEach((f, idx) => o[f] = r[idx] !== undefined ? r[idx] : ""); return o;
+  });
+  return { fields, rows };
+}
+
+function toCSV(fields, rows){
+  const esc = v => { v = (v == null) ? "" : String(v);
+    return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const head = fields.map(esc).join(",");
+  const body = rows.map(r => fields.map(f => esc(r[f])).join(",")).join("\n");
+  return head + (body ? "\n" + body : "") + "\n";
+}
+
+function handleFile(file){
+  FILENAME = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    RAW = parseCSV(e.target.result);
+    drop.querySelector("h3").textContent = "Loaded: " + file.name;
+    drop.querySelector("p").textContent = RAW.rows.length + " rows × " + RAW.fields.length + " columns";
+    $("#clean").disabled = false;
+  };
+  reader.readAsText(file);
+}
+
+// ---------- cleaning ----------
+function snake(name){
+  return String(name).trim().toLowerCase()
+    .replace(/[^0-9a-z]+/g,"_").replace(/^_+|_+$/g,"") || "column";
+}
+function isBlank(v){ return v === null || v === undefined || String(v).trim() === ""; }
+
+function clean(){
+  const opt = {
+    names:$("#o_names").checked, trim:$("#o_trim").checked,
+    emptyrows:$("#o_emptyrows").checked, emptycols:$("#o_emptycols").checked,
+    dupes:$("#o_dupes").checked
+  };
+  let fields = [...RAW.fields];
+  let rows = RAW.rows.map(r => ({...r}));
+  const stats = {origRows:rows.length, origCols:fields.length,
+    emptyRows:0, emptyCols:0, dupes:0};
+
+  // 1. standardize names (build mapping, handle collisions)
+  let nameMap = {};
+  if (opt.names){
+    const seen = {};
+    fields.forEach(f => {
+      let n = snake(f); let base = n, i = 2;
+      while (seen[n]){ n = base + "_" + (i++); }
+      seen[n] = true; nameMap[f] = n;
+    });
+    fields = fields.map(f => nameMap[f]);
+    rows = rows.map(r => { const o={}; for (const f in r) o[nameMap[f] ?? f] = r[f]; return o; });
+  }
+
+  // 2. trim whitespace
+  if (opt.trim){
+    rows.forEach(r => { for (const k in r) if (typeof r[k] === "string") r[k] = r[k].trim(); });
+  }
+
+  // 3. drop empty rows
+  if (opt.emptyrows){
+    const before = rows.length;
+    rows = rows.filter(r => fields.some(f => !isBlank(r[f])));
+    stats.emptyRows = before - rows.length;
+  }
+
+  // 4. drop empty columns
+  if (opt.emptycols){
+    const keep = fields.filter(f => rows.some(r => !isBlank(r[f])));
+    stats.emptyCols = fields.length - keep.length;
+    fields = keep;
+  }
+
+  // 5. remove duplicate rows
+  if (opt.dupes){
+    const seen = new Set(); const out = [];
+    for (const r of rows){
+      const key = JSON.stringify(fields.map(f => r[f] ?? ""));
+      if (!seen.has(key)){ seen.add(key); out.push(r); }
+    }
+    stats.dupes = rows.length - out.length;
+    rows = out;
+  }
+
+  stats.finalRows = rows.length; stats.finalCols = fields.length;
+  CLEANED = { fields, rows, stats, nameMap, opt };
+  render();
+}
+
+// ---------- render ----------
+function render(){
+  $("#results").classList.remove("hidden");
+  const s = CLEANED.stats;
+  $("#stats").innerHTML = `
+    <div class="stat"><div class="num">${s.origRows}</div><div class="lbl">Original rows</div></div>
+    <div class="stat good"><div class="num">${s.finalRows}</div><div class="lbl">Cleaned rows</div></div>
+    <div class="stat"><div class="num">${s.dupes}</div><div class="lbl">Duplicates removed</div></div>
+    <div class="stat"><div class="num">${s.emptyRows}</div><div class="lbl">Empty rows removed</div></div>
+    <div class="stat"><div class="num">${s.emptyCols}</div><div class="lbl">Empty cols removed</div></div>
+    <div class="stat good"><div class="num">${s.finalCols}</div><div class="lbl">Final columns</div></div>`;
+  $("#fname").textContent = "→ cleaned_" + FILENAME;
+  showPreview("after");
+  showCode("py");
+}
+
+function tableHTML(fields, rows){
+  const head = "<tr>" + fields.map(f => `<th>${esc(f)}</th>`).join("") + "</tr>";
+  const body = rows.slice(0,50).map(r => "<tr>" + fields.map(f => {
+    const v = r[f];
+    return isBlank(v) ? `<td class="empty">(blank)</td>` : `<td>${esc(v)}</td>`;
+  }).join("") + "</tr>").join("");
+  return `<table>${head}${body}</table>`;
+}
+function esc(s){ return String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+function showPreview(view){
+  document.querySelectorAll("[data-view]").forEach(t => t.classList.toggle("active", t.dataset.view===view));
+  if (view==="after"){
+    $("#preview").innerHTML = tableHTML(CLEANED.fields, CLEANED.rows);
+    $("#previewNote").textContent = `Showing up to 50 of ${CLEANED.rows.length} cleaned rows.`;
+  } else {
+    $("#preview").innerHTML = tableHTML(RAW.fields, RAW.rows);
+    $("#previewNote").textContent = `Showing up to 50 of ${RAW.rows.length} original rows.`;
+  }
+}
+document.querySelectorAll("[data-view]").forEach(t => t.onclick = () => showPreview(t.dataset.view));
+
+// ---------- code generation ----------
+function pyCode(){
+  const o = CLEANED.opt; const L = [];
+  L.push("import pandas as pd", "");
+  L.push(`df = pd.read_csv("${FILENAME}")`, "");
+  if (o.names){
+    L.push("# Standardize column names -> lowercase snake_case");
+    L.push("df.columns = (df.columns.str.strip().str.lower()");
+    L.push('              .str.replace(r"[^0-9a-z]+", "_", regex=True)');
+    L.push('              .str.strip("_"))', "");
+  }
+  if (o.trim){
+    L.push("# Trim whitespace in text columns");
+    L.push('for col in df.select_dtypes("object").columns:');
+    L.push("    df[col] = df[col].astype(str).str.strip()", "");
+  }
+  if (o.emptyrows){ L.push("# Drop rows where every value is empty", 'df = df.dropna(how="all")', ""); }
+  if (o.emptycols){ L.push("# Drop columns that are entirely empty", 'df = df.dropna(axis=1, how="all")', ""); }
+  if (o.dupes){ L.push("# Remove duplicate rows (keep first)", "df = df.drop_duplicates()", ""); }
+  L.push('df.to_csv("cleaned_' + FILENAME + '", index=False)');
+  return L.join("\n");
+}
+
+function sqlCode(){
+  const o = CLEANED.opt;
+  const t = ($("#tablename").value.trim() || "raw_data");
+  const cols = CLEANED.fields;                 // final (cleaned) column names
+  const srcOf = c => o.names
+    ? (Object.keys(CLEANED.nameMap).find(k => CLEANED.nameMap[k] === c) || c)
+    : c;                                        // original name for a cleaned column
+
+  // SELECT expression for one column: optional TRIM(), optional rename.
+  const selectExpr = (c, indent) => {
+    const s = srcOf(c);
+    const expr = o.trim ? `TRIM("${s}")` : `"${s}"`;
+    return indent + (o.names && s !== c ? `${expr} AS ${c}` : expr);
+  };
+  // WHERE clause that drops rows where every cell is blank.
+  const notAllEmpty = indent =>
+    `${indent}WHERE NOT (\n` +
+    cols.map(c => `${indent}    "${srcOf(c)}" IS NULL OR TRIM("${srcOf(c)}") = ''`).join("\n    AND ") +
+    `\n${indent})`;
+
+  const L = [];
+  L.push(`-- Clean ${t} and return the result.`);
+  L.push(`-- Columns use the ${o.names ? "standardized snake_case" : "original"} names.`, "");
+
+  if (o.dupes){
+    L.push("WITH cleaned AS (", "  SELECT");
+    L.push(cols.map(c => selectExpr(c, "    ")).join(",\n"));
+    L.push(`  FROM ${t}`);
+    if (o.emptyrows) L.push(notAllEmpty("  "));
+    L.push("),", "ranked AS (", "  SELECT *,");
+    L.push(`         ROW_NUMBER() OVER (PARTITION BY ${cols.join(", ")} ORDER BY ${cols[0]}) AS _rn`);
+    L.push("  FROM cleaned", ")");
+    L.push(`SELECT ${cols.join(", ")}`, "FROM ranked", "WHERE _rn = 1;");
+  } else {
+    L.push("SELECT");
+    L.push(cols.map(c => selectExpr(c, "  ")).join(",\n"));
+    L.push(`FROM ${t}`);
+    if (o.emptyrows) L.push(notAllEmpty("") + ";"); else L[L.length-1] += ";";
+  }
+  if (o.emptycols && CLEANED.stats.emptyCols > 0){
+    L.push("", `-- ${CLEANED.stats.emptyCols} fully-empty column(s) were dropped by not selecting them above.`);
+  }
+  return L.join("\n");
+}
+
+function showCode(kind){
+  document.querySelectorAll("[data-code]").forEach(t => t.classList.toggle("active", t.dataset.code===kind));
+  $("#codeLabel").textContent = kind==="py" ? "Equivalent pandas code" : "Equivalent SQL";
+  $("#code").textContent = kind==="py" ? pyCode() : sqlCode();
+  $("#code").dataset.kind = kind;
+}
+document.querySelectorAll("[data-code]").forEach(t => t.onclick = () => showCode(t.dataset.code));
+
+// ---------- download + copy ----------
+$("#clean").onclick = clean;
+function buildCSV(){
+  return toCSV(CLEANED.fields, CLEANED.rows);
+}
+$("#download").onclick = async () => {
+  const data = buildCSV(), filename = "cleaned_" + FILENAME;
+  // In the Claude artifact viewer, use the downloads capability if available.
+  try {
+    const dl = window.claude?.use ? await window.claude.use("downloads") : null;
+    if (dl){ await dl.save({filename, data}); return; }
+  } catch(e){ /* declined or unavailable -> fall back below */ }
+  // Fallback for a hosted page (GitHub Pages) or a local file.
+  const blob = new Blob([data], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("#copycsv").onclick = async () => {
+  try{ await navigator.clipboard.writeText(buildCSV());
+    const c=$("#copiedcsv"); c.classList.remove("hidden"); setTimeout(()=>c.classList.add("hidden"),1500);
+  }catch(e){ alert && 0; }
+};
+$("#copy").onclick = async () => {
+  try{ await navigator.clipboard.writeText($("#code").textContent);
+    const c=$("#copied"); c.classList.remove("hidden"); setTimeout(()=>c.classList.add("hidden"),1500);
+  }catch(e){ /* clipboard may be blocked in some embeds */ }
+};
+</script>
+</body>
+</html>
