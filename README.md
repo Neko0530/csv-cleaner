@@ -15,7 +15,7 @@ plus the equivalent **Python (pandas)** and **SQL** code for the same cleaning.
 - Auto-generated **Python** and **SQL** code matching the steps you chose
 
 ## Privacy
-100% local — the whole thing runs in your browser. Your CSV is **never uploaded**,
+Everything runs locally in your browser. Your CSV is **never uploaded**,
 there are **no accounts or API keys**, and the page has **no external dependencies**,
 so it works fully offline. Just open `index.html`.
 

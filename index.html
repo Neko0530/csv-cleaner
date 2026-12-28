@@ -149,7 +149,7 @@ let RAW = null;           // {fields:[], rows:[{}]}
 let CLEANED = null;
 let FILENAME = "data.csv";
 
-// ---------- upload handling ----------
+// upload handling
 const drop = $("#drop"), fileInput = $("#file");
 drop.onclick = () => fileInput.click();
 ["dragover","dragenter"].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault(); drop.classList.add("hover");}));
@@ -202,7 +202,7 @@ function handleFile(file){
   reader.readAsText(file);
 }
 
-// ---------- cleaning ----------
+// cleaning
 function snake(name){
   return String(name).trim().toLowerCase()
     .replace(/[^0-9a-z]+/g,"_").replace(/^_+|_+$/g,"") || "column";
@@ -268,7 +268,7 @@ function clean(){
   render();
 }
 
-// ---------- render ----------
+// render
 function render(){
   $("#results").classList.remove("hidden");
   const s = CLEANED.stats;
@@ -306,7 +306,7 @@ function showPreview(view){
 }
 document.querySelectorAll("[data-view]").forEach(t => t.onclick = () => showPreview(t.dataset.view));
 
-// ---------- code generation ----------
+// code generation
 function pyCode(){
   const o = CLEANED.opt; const L = [];
   L.push("import pandas as pd", "");
@@ -382,19 +382,13 @@ function showCode(kind){
 }
 document.querySelectorAll("[data-code]").forEach(t => t.onclick = () => showCode(t.dataset.code));
 
-// ---------- download + copy ----------
+// download + copy
 $("#clean").onclick = clean;
 function buildCSV(){
   return toCSV(CLEANED.fields, CLEANED.rows);
 }
 $("#download").onclick = async () => {
   const data = buildCSV(), filename = "cleaned_" + FILENAME;
-  // In the Claude artifact viewer, use the downloads capability if available.
-  try {
-    const dl = window.claude?.use ? await window.claude.use("downloads") : null;
-    if (dl){ await dl.save({filename, data}); return; }
-  } catch(e){ /* declined or unavailable -> fall back below */ }
-  // Fallback for a hosted page (GitHub Pages) or a local file.
   const blob = new Blob([data], {type:"text/csv;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = filename; a.click();
@@ -403,7 +397,7 @@ $("#download").onclick = async () => {
 $("#copycsv").onclick = async () => {
   try{ await navigator.clipboard.writeText(buildCSV());
     const c=$("#copiedcsv"); c.classList.remove("hidden"); setTimeout(()=>c.classList.add("hidden"),1500);
-  }catch(e){ alert && 0; }
+  }catch(e){ /* clipboard may be blocked in some embeds */ }
 };
 $("#copy").onclick = async () => {
   try{ await navigator.clipboard.writeText($("#code").textContent);
